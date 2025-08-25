@@ -1,140 +1,109 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import EditorPanel from './components/EditorPanel';
 import Header from './components/Header';
 import PreviewPanel from './components/PreviewPanel';
 import ShareModal from './components/ShareModal';
 import Sidebar from './components/Sidebar';
 import SplitPane from './components/SplitPane';
-import { usePlaygroundState } from './hooks/usePlaygroundState';
+import { AppProviders } from './contexts/AppProviders';
+import { useCompiler } from './contexts/CompilerContext';
+import { useFileSystem } from './contexts/FileSystemContext';
+import { useTabManager } from './hooks/useTabManager';
+import { PackageManager } from './services/PackageManager';
 import type { PackageInfo } from './types/index.js';
 
-function App() {
-  const {
-    rootFolder,
-    activeFileId,
-    fileContent,
-    compiledCode,
-    dependencies,
-    consoleOutput,
-    error,
-    installedPackages,
-    fileSystemManager,
-    compilerService,
-    packageManager,
-    setActiveFileId,
-    setFileContent,
-    setCompiledCode,
-    setDependencies,
-    setConsoleOutput,
-    setError,
-    setRootFolderState,
-    setInstalledPackages,
-    findEntryFile,
-    getCurrentLanguage,
-  } = usePlaygroundState();
+function AppContent() {
+  const { rootFolder, getAllFiles, createFile, createFolder, deleteNode, renameNode } = useFileSystem();
 
+  const { compiledCode, dependencies, error, consoleOutput, compileFiles, clearError, addConsoleLog } = useCompiler();
+
+  const { handleFileSelect, saveAllTabs, tabs } = useTabManager();
+
+  const [packageManager] = useState(() => new PackageManager());
+  const [installedPackages, setInstalledPackages] = useState<PackageInfo[]>([]);
   const [showShareModal, setShowShareModal] = useState(false);
 
-  // 文件选择处理
-  const handleFileSelect = useCallback(
-    (fileId: string) => {
-      if (activeFileId) {
-        fileSystemManager.updateFileContent(activeFileId, fileContent);
-      }
+  // 查找入口文件
+  const findEntryFile = useCallback(() => {
+    const files = getAllFiles();
+    const priorities = ['index.tsx', 'App.tsx'];
 
-      setActiveFileId(fileId);
-      const content = fileSystemManager.getFileContent(fileId) || '';
-      setFileContent(content);
-      setError('');
-    },
-    [activeFileId, fileContent, fileSystemManager, setActiveFileId, setError, setFileContent],
-  );
+    for (const priority of priorities) {
+      for (const file of files.values()) {
+        if (file.type === 'file' && file.name === priority) {
+          return file;
+        }
+      }
+    }
+
+    for (const file of files.values()) {
+      if (file.type === 'file' && file.name.endsWith('.tsx')) {
+        return file;
+      }
+    }
+
+    return null;
+  }, [getAllFiles]);
+
+  // 自动打开默认文件
+  useEffect(() => {
+    // 如果没有打开任何标签，自动打开默认文件
+    if (tabs.length === 0) {
+      const defaultFile = findEntryFile();
+
+      if (defaultFile) {
+        // 延迟打开，确保编辑器已经初始化
+        setTimeout(() => {
+          handleFileSelect(defaultFile.id);
+        }, 100);
+      }
+    }
+  }, [tabs.length, findEntryFile, handleFileSelect]);
 
   // 编译和预览
   const compileAndPreview = useCallback(async () => {
-    try {
-      if (activeFileId) {
-        fileSystemManager.updateFileContent(activeFileId, fileContent);
-      }
+    // 保存所有打开的文件
+    saveAllTabs();
 
-      const files = fileSystemManager.getAllFiles();
-      const compiledFiles = await compilerService.compileAllFiles(files);
+    const files = getAllFiles();
+    const entryFile = findEntryFile();
 
-      const entryFile = findEntryFile(files);
-      if (!entryFile) {
-        setError('未找到入口文件 (index.tsx 或 App.tsx)');
-        return;
-      }
-
-      const { entryCode, modules, cssStyles } = compilerService.buildEntryCode(compiledFiles, entryFile.id, files);
-
-      const allDeps: Record<string, string> = {
-        react: 'https://esm.sh/react@18',
-        'react-dom/client': 'https://esm.sh/react-dom@18/client',
-      };
-      for (const result of compiledFiles.values()) {
-        result.dependencies.forEach((dep) => {
-          if (!allDeps[dep]) {
-            allDeps[dep] = `https://esm.sh/${dep}`;
-          }
-        });
-      }
-
-      setCompiledCode(JSON.stringify({ entryCode, modules: Object.fromEntries(modules), cssStyles }));
-      setDependencies(allDeps);
-      setError('');
-    } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : '编译失败';
-      setError(errorMsg);
+    if (!entryFile) {
+      clearError();
+      return;
     }
-  }, [
-    activeFileId,
-    fileContent,
-    fileSystemManager,
-    compilerService,
-    findEntryFile,
-    setCompiledCode,
-    setDependencies,
-    setError,
-  ]);
 
-  // 文件操作
+    await compileFiles(files, entryFile.id);
+  }, [getAllFiles, findEntryFile, compileFiles, saveAllTabs, clearError]);
+
+  // 文件操作处理
   const handleFileCreate = useCallback(
     (parentId: string, name: string) => {
-      const file = fileSystemManager.createFile(parentId, name);
-      setActiveFileId(file.id);
-      setFileContent('');
-      setRootFolderState({ ...fileSystemManager.getRootFolder() });
+      const file = createFile(parentId, name);
+      handleFileSelect(file.id);
     },
-    [fileSystemManager, setActiveFileId, setFileContent, setRootFolderState],
+    [createFile, handleFileSelect],
   );
 
   const handleFolderCreate = useCallback(
     (parentId: string, name: string) => {
-      fileSystemManager.createFolder(parentId, name);
-      setRootFolderState({ ...fileSystemManager.getRootFolder() });
+      createFolder(parentId, name);
     },
-    [fileSystemManager, setRootFolderState],
+    [createFolder],
   );
 
   const handleNodeDelete = useCallback(
     (nodeId: string) => {
-      fileSystemManager.deleteNode(nodeId);
-      if (nodeId === activeFileId) {
-        setActiveFileId('');
-        setFileContent('');
-      }
-      setRootFolderState({ ...fileSystemManager.getRootFolder() });
+      deleteNode(nodeId);
     },
-    [fileSystemManager, activeFileId, setActiveFileId, setFileContent, setRootFolderState],
+    [deleteNode],
   );
 
   const handleNodeRename = useCallback(
     (nodeId: string, newName: string) => {
-      fileSystemManager.renameNode(nodeId, newName);
-      setRootFolderState({ ...fileSystemManager.getRootFolder() });
+      renameNode(nodeId, newName);
     },
-    [fileSystemManager, setRootFolderState],
+    [renameNode],
   );
 
   // 包管理
@@ -142,31 +111,22 @@ function App() {
     (_packageInfo: PackageInfo) => {
       setInstalledPackages(packageManager.getInstalledPackages());
     },
-    [packageManager, setInstalledPackages],
+    [packageManager],
   );
 
   const handlePackageUninstall = useCallback(
     (_name: string) => {
       setInstalledPackages(packageManager.getInstalledPackages());
     },
-    [packageManager, setInstalledPackages],
+    [packageManager],
   );
-
-  // 其他处理
-  const getCurrentFileName = (): string => {
-    if (!activeFileId) {
-      return '';
-    }
-    const file = fileSystemManager.getAllFiles().get(activeFileId);
-    return file ? file.name : '';
-  };
 
   const getProjectState = () => ({
     id: 'current',
     name: 'React 实验项目',
-    files: fileSystemManager.getAllFiles(),
-    activeFile: activeFileId,
-    rootFolder: fileSystemManager.getRootFolder(),
+    files: getAllFiles(),
+    activeFile: '',
+    rootFolder,
     dependencies,
   });
 
@@ -178,7 +138,7 @@ function App() {
         <SplitPane split="vertical" minSize={200} defaultSize={300}>
           <Sidebar
             rootFolder={rootFolder}
-            activeFileId={activeFileId}
+            activeFileId=""
             installedPackages={installedPackages}
             packageManager={packageManager}
             onFileSelect={handleFileSelect}
@@ -191,23 +151,17 @@ function App() {
           />
 
           <SplitPane split="vertical" minSize={300} defaultSize="60%">
-            <EditorPanel
-              activeFileId={activeFileId}
-              fileName={getCurrentFileName()}
-              fileContent={fileContent}
-              language={getCurrentLanguage()}
-              onChange={setFileContent}
-            />
+            <EditorPanel />
 
             <PreviewPanel
               compiledCode={compiledCode}
               dependencies={dependencies}
               error={error}
               consoleOutput={consoleOutput}
-              onError={setError}
+              onError={clearError}
               onConsoleLog={(logs) => {
                 const logString = logs.join(' ');
-                setConsoleOutput((prev) => [...prev.slice(-49), logString]);
+                addConsoleLog(logString);
               }}
             />
           </SplitPane>
@@ -216,6 +170,14 @@ function App() {
 
       {showShareModal && <ShareModal project={getProjectState()} onClose={() => setShowShareModal(false)} />}
     </div>
+  );
+}
+
+function App() {
+  return (
+    <AppProviders>
+      <AppContent />
+    </AppProviders>
   );
 }
 

@@ -5,31 +5,31 @@
 本项目旨在实现一个类似 CodeSandbox/PlayCode 的在线 React 开发环境，具备以下核心功能：
 
 - **项目结构树展示**：可视化文件管理系统
-- **VSCode风格编辑器**：基于 Monaco Editor 的代码编辑体验
+- **VSCode 风格编辑器**：基于 Monaco Editor 的代码编辑体验
 - **实时预览**：代码变更后立即预览效果
-- **NPM包动态加载**：支持在线安装和使用第三方包
-- **URL分享功能**：通过压缩URL实现项目分享
+- **NPM 包动态加载**：支持在线安装和使用第三方包
+- **URL 分享功能**：通过压缩 URL 实现项目分享
 
 ## 技术栈选择
 
 ### 前端框架
 
-- **React 18 + TypeScript**：主要开发框架
+- **React 19 + TypeScript**：主要开发框架
 - **Vite**：快速开发和构建工具
 - **Tailwind CSS**：样式框架
 
 ### 核心依赖
 
-- **@monaco-editor/react**：VSCode编辑器组件
-- **@babel/standalone**：浏览器内JavaScript/JSX编译
-- **pako**：gzip压缩库（用于URL分享）
+- **@monaco-editor/react**：VSCode 编辑器组件
+- **@babel/standalone**：浏览器内 JavaScript/JSX 编译
+- **pako**：gzip 压缩库（用于 URL 分享）
 - **react-split-pane**：可调节面板布局
 
-### CDN服务
+### CDN 服务
 
-- **ESM.sh**：NPM包ESM格式CDN服务
-- **Skypack**：备用CDN服务
-- **jsDelivr**：类型定义文件CDN
+- **ESM.sh**：NPM 包 ESM 格式 CDN 服务
+- **Skypack**：备用 CDN 服务
+- **jsDelivr**：类型定义文件 CDN
 
 ## 核心架构设计
 
@@ -78,7 +78,7 @@ interface ProjectState {
 }
 ```
 
-### 文件操作API
+### 文件操作 API
 
 ```typescript
 class FileSystemManager {
@@ -158,11 +158,11 @@ monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
 ### 编辑器特性
 
 - **语法高亮**：支持 JavaScript, TypeScript, JSX, CSS, HTML
-- **智能提示**：基于TypeScript语言服务的自动完成
+- **智能提示**：基于 TypeScript 语言服务的自动完成
 - **错误检测**：实时语法错误和类型错误提示
 - **代码格式化**：集成 Prettier 格式化
 - **快捷键**：VSCode 风格的快捷键支持
-- **多文件Tab**：标签页式文件切换
+- **多文件 Tab**：标签页式文件切换
 - **主题切换**：支持明暗主题切换
 
 ### 编辑器集成组件
@@ -176,13 +176,7 @@ interface EditorProps {
   onSave: () => void;
 }
 
-const CodeEditor: React.FC<EditorProps> = ({
-  fileId,
-  content,
-  language,
-  onChange,
-  onSave
-}) => {
+const CodeEditor: React.FC<EditorProps> = ({ fileId, content, language, onChange, onSave }) => {
   return (
     <MonacoEditor
       height="100%"
@@ -660,7 +654,7 @@ require(['${entryFile[0]}'], function(app) {
 }
 ```
 
-## NPM包动态管理
+## NPM 包动态管理
 
 ### 包管理器设计
 
@@ -755,7 +749,7 @@ class PackageManager {
 }
 ```
 
-## URL压缩分享功能 (重点实现方案)
+## URL 压缩分享功能 (重点实现方案)
 
 ### 核心实现
 
@@ -786,7 +780,7 @@ class URLShareService {
 }
 ```
 
-## UI界面设计和实现计划
+## UI 界面设计和实现计划
 
 ### 整体布局设计
 
@@ -815,7 +809,7 @@ class URLShareService {
 // 主要依赖包
 {
   "dependencies": {
-    "react": "^18.2.0",
+    "react": "^19.1.1",
     "typescript": "^5.0.0",
     "@monaco-editor/react": "^4.5.0",
     "@babel/standalone": "^7.22.0",
@@ -853,14 +847,16 @@ App
 
 ### 开发实现计划
 
-#### 第一阶段：基础框架 (1-2周)
+#### 第一阶段：基础框架 (1-2 周)
 
 1. **项目初始化**
+
    - Vite + React + TypeScript 脚手架
    - Tailwind CSS 样式配置
    - 基础组件库搭建
 
 2. **布局框架**
+
    - 响应式布局实现
    - 可调节分割面板
    - 基础导航和工具栏
@@ -868,35 +864,38 @@ App
 3. **文件系统**
    - 虚拟文件系统核心逻辑
    - 文件树组件
-   - 文件CRUD操作
+   - 文件 CRUD 操作
 
-#### 第二阶段：编辑器集成 (1-2周)
+#### 第二阶段：编辑器集成 (1-2 周)
 
 1. **Monaco Editor**
+
    - 编辑器基础配置
-   - 多文件Tab支持
+   - 多文件 Tab 支持
    - 语法高亮和智能提示
 
 2. **编译系统**
-   - Babel转译集成
+   - Babel 转译集成
    - 错误处理和显示
    - 增量编译优化
 
-#### 第三阶段：预览和包管理 (1-2周)
+#### 第三阶段：预览和包管理 (1-2 周)
 
 1. **实时预览**
-   - iframe沙盒预览
+
+   - iframe 沙盒预览
    - 热重载机制
    - 错误边界处理
 
-2. **NPM包管理**
-   - CDN包加载
+2. **NPM 包管理**
+   - CDN 包加载
    - 依赖管理
    - 类型定义集成
 
-#### 第四阶段：分享和优化 (1周)
+#### 第四阶段：分享和优化 (1 周)
 
-1. **URL分享功能**
+1. **URL 分享功能**
+
    - 压缩算法实现
    - 分享链接生成
    - 项目恢复功能
@@ -909,24 +908,26 @@ App
 ### 关键技术挑战和解决方案
 
 1. **性能优化**
-   - Web Workers处理编译
+
+   - Web Workers 处理编译
    - 虚拟滚动优化大文件
    - 代码分割和懒加载
 
 2. **兼容性处理**
-   - 浏览器API兼容
+
+   - 浏览器 API 兼容
    - 移动端适配
    - 不同设备分辨率支持
 
 3. **安全性考虑**
-   - iframe沙盒隔离
-   - XSS攻击防护
-   - CSP策略配置
+   - iframe 沙盒隔离
+   - XSS 攻击防护
+   - CSP 策略配置
 
 ### 预估开发时间表
 
-- **总计：4-6周**
-- **1人开发：6-8周**
-- **2人团队：4-5周**
+- **总计：4-6 周**
+- **1 人开发：6-8 周**
+- **2 人团队：4-5 周**
 
-这个设计文档提供了完整的React Playground实现方案，重点使用了URL压缩分享方式，避免了后端依赖，同时保证了功能完整性和用户体验。
+这个设计文档提供了完整的 React Playground 实现方案，重点使用了 URL 压缩分享方式，避免了后端依赖，同时保证了功能完整性和用户体验。

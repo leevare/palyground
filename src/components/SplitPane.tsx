@@ -52,7 +52,7 @@ const SplitPane: React.FC<SplitPaneProps> = ({ split, minSize, maxSize, defaultS
 
       setSize(newSize);
     },
-    [isDragging, isVertical, minSize, maxSize]
+    [isDragging, isVertical, minSize, maxSize],
   );
 
   const handleMouseUp = useCallback(() => {

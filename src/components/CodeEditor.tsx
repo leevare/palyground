@@ -1,6 +1,8 @@
 import Editor from '@monaco-editor/react';
 import type React from 'react';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { useFileSystem } from '../contexts/FileSystemContext';
+import MonacoService from '../services/MonacoService';
 
 interface CodeEditorProps {
   value: string;
@@ -12,102 +14,24 @@ interface CodeEditorProps {
 
 const CodeEditor: React.FC<CodeEditorProps> = ({ value, language, onChange, onMount, fileName }) => {
   const editorRef = useRef<any>(null);
+  const { getAllFiles, fileSystemManager } = useFileSystem();
+  const monacoService = MonacoService.getInstance();
+
+  // 同步文件系统到 Monaco
+  useEffect(() => {
+    const files = getAllFiles();
+    monacoService.syncFiles(files, fileSystemManager);
+  }, [getAllFiles, fileSystemManager, monacoService.syncFiles]);
 
   const handleEditorDidMount = (editor: any, monaco: any) => {
     editorRef.current = editor;
 
-    // 配置TypeScript编译选项
-    monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
-      target: monaco.languages.typescript.ScriptTarget.Latest,
-      allowNonTsExtensions: true,
-      moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
-      module: monaco.languages.typescript.ModuleKind.ESNext,
-      noEmit: true,
-      esModuleInterop: true,
-      jsx: monaco.languages.typescript.JsxEmit.ReactJSX,
-      allowJs: true,
-      typeRoots: ['node_modules/@types'],
-    });
+    // 初始化 Monaco 服务
+    monacoService.initialize(monaco);
 
-    // 配置JavaScript编译选项以支持JSX
-    monaco.languages.typescript.javascriptDefaults.setCompilerOptions({
-      target: monaco.languages.typescript.ScriptTarget.Latest,
-      allowNonTsExtensions: true,
-      moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
-      module: monaco.languages.typescript.ModuleKind.ESNext,
-      noEmit: true,
-      esModuleInterop: true,
-      jsx: monaco.languages.typescript.JsxEmit.ReactJSX,
-      allowJs: true,
-      checkJs: false,
-    });
-
-    // 启用TypeScript的JSX语法验证
-    monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
-      noSemanticValidation: false,
-      noSyntaxValidation: false,
-      onlyVisible: false,
-    });
-
-    // 启用JavaScript的JSX语法验证
-    monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
-      noSemanticValidation: true,
-      noSyntaxValidation: false,
-      onlyVisible: false,
-    });
-
-    // 添加React类型定义
-    monaco.languages.typescript.typescriptDefaults.addExtraLib(
-      `
-      declare module 'react' {
-        export = React;
-        export as namespace React;
-        namespace React {
-          interface Component<P = {}, S = {}, SS = any> {}
-          class Component<P, S> {
-            constructor(props: P);
-            setState<K extends keyof S>(
-              state: ((prevState: Readonly<S>, props: Readonly<P>) => (Pick<S, K> | S | null)) | (Pick<S, K> | S | null),
-              callback?: () => void
-            ): void;
-            render(): ReactNode;
-            props: Readonly<P> & Readonly<{ children?: ReactNode }>;
-            state: Readonly<S>;
-          }
-          
-          function useState<S>(initialState: S | (() => S)): [S, (value: S | ((prev: S) => S)) => void];
-          function useEffect(effect: () => void | (() => void), deps?: any[]): void;
-          function useCallback<T extends (...args: any[]) => any>(callback: T, deps: any[]): T;
-          function useMemo<T>(factory: () => T, deps: any[]): T;
-          
-          type ReactNode = string | number | boolean | null | undefined | ReactElement | ReactFragment | ReactPortal;
-          interface ReactElement<P = any, T extends string | JSXElementConstructor<any> = string | JSXElementConstructor<any>> {
-            type: T;
-            props: P;
-            key: Key | null;
-          }
-          interface ReactFragment {}
-          interface ReactPortal {}
-          type Key = string | number;
-          type JSXElementConstructor<P> = ((props: P) => ReactElement<any, any> | null) | (new (props: P) => Component<P, any>);
-        }
-      }
-      
-      declare module 'react/jsx-runtime' {
-        export function jsx(type: any, props: any, key?: any): any;
-        export function jsxs(type: any, props: any, key?: any): any;
-        export function Fragment(props: { children?: any }): any;
-      }
-      
-      declare module 'react-dom/client' {
-        interface Root {
-          render(children: React.ReactNode): void;
-        }
-        function createRoot(container: Element | DocumentFragment): Root;
-      }
-    `,
-      'node_modules/@types/react/index.d.ts',
-    );
+    // 同步当前文件系统到 Monaco
+    const files = getAllFiles();
+    monacoService.syncFiles(files, fileSystemManager);
 
     onMount?.(editor);
   };
@@ -139,13 +63,23 @@ const CodeEditor: React.FC<CodeEditorProps> = ({ value, language, onChange, onMo
     }
   };
 
+  // 生成文件的完整路径
+  const getFileUri = (name: string): string => {
+    if (!name) {
+      return `file:///untitled.${language}`;
+    }
+    // 对于编辑器中的当前文件，我们也需要使用正确的路径
+    // 但由于我们不知道当前文件的完整路径，暂时使用文件名
+    return `file:///${name}`;
+  };
+
   return (
     <div className="h-full w-full">
       <Editor
         height="100%"
         language={getLanguage(language)}
         value={value}
-        path={fileName || `file.${language}`}
+        path={getFileUri(fileName || '')}
         onChange={handleEditorChange}
         onMount={handleEditorDidMount}
         theme="vs-dark"
@@ -174,7 +108,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({ value, language, onChange, onMo
             enabled: true,
           },
           contextmenu: true,
-          mouseWheelZoom: true,
+          mouseWheelZoom: false,
           smoothScrolling: true,
           cursorBlinking: 'blink',
           renderLineHighlight: 'line',

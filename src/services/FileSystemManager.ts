@@ -133,9 +133,9 @@ export class FileSystemManager {
     return true;
   }
 
-  getFileContent(fileId: string): string | null {
+  getFileContent(fileId: string): string | undefined {
     const file = this.files.get(fileId);
-    return file && file.type === 'file' ? file.content || '' : null;
+    return file && file.type === 'file' ? file.content || '' : undefined;
   }
 
   getFilePath(fileId: string): string {
