@@ -86,6 +86,50 @@ export const useTabManager = () => {
     monacoService.syncFiles(files, fileSystemManager);
   }, [tabs, updateFileContent, saveTab, getAllFiles, fileSystemManager]);
 
+  // 查找src文件夹的辅助函数
+  const findSrcFolder = useCallback((allFiles: Map<string, any>): string => {
+    // 先查找名为src的文件夹
+    const srcFolder = Array.from(allFiles.values()).find((file) => file.type === 'folder' && file.name === 'src');
+
+    if (srcFolder) {
+      return srcFolder.id;
+    }
+
+    // 如果没有src文件夹，返回根文件夹
+    const rootFolder = Array.from(allFiles.values()).find((f) => f.type === 'folder');
+    return rootFolder?.id || '';
+  }, []);
+
+  const handleNewFile = useCallback(
+    (fileName: string) => {
+      // 智能确定新文件的创建位置
+      let targetFolderId: string;
+      const allFiles = getAllFiles();
+
+      if (activeTabId) {
+        // 如果有活动的文件，获取该文件所在的文件夹
+        const activeFile = allFiles.get(activeTabId);
+        if (activeFile) {
+          // 查找文件的父目录
+          const parentFolder = Array.from(allFiles.values()).find(
+            (file) => file.type === 'folder' && file.children?.some((child) => child.id === activeTabId),
+          );
+          targetFolderId = parentFolder ? parentFolder.id : findSrcFolder(allFiles);
+        } else {
+          targetFolderId = findSrcFolder(allFiles);
+        }
+      } else {
+        // 没有活动文件时，默认在src目录创建
+        targetFolderId = findSrcFolder(allFiles);
+      }
+
+      const newFile = fileSystemManager.createFile(targetFolderId, fileName);
+      // 自动打开新建的文件
+      handleFileSelect(newFile.id);
+    },
+    [activeTabId, getAllFiles, fileSystemManager, handleFileSelect, findSrcFolder],
+  );
+
   return {
     tabs,
     activeTabId,
@@ -94,6 +138,7 @@ export const useTabManager = () => {
     handleTabClose,
     handleTabSwitch: switchTab,
     handleContentChange,
+    handleNewFile,
     saveCurrentTab,
     saveAllTabs,
   };

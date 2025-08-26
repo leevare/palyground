@@ -1,4 +1,5 @@
 import type React from 'react';
+import ThemeToggle from './ThemeToggle';
 
 interface HeaderProps {
   onRun: () => void;
@@ -11,6 +12,7 @@ const Header: React.FC<HeaderProps> = ({ onRun, onShare }) => {
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold text-white">React 代码实验室</h1>
         <div className="flex items-center gap-2">
+          <ThemeToggle />
           <button className="px-3 py-1 bg-blue-600 hover:bg-blue-700 rounded text-sm text-white" onClick={onRun}>
             运行
           </button>

@@ -23,6 +23,24 @@ function AppContent() {
   const [installedPackages, setInstalledPackages] = useState<PackageInfo[]>([]);
   const [showShareModal, setShowShareModal] = useState(false);
 
+  // 初始化默认包
+  useEffect(() => {
+    const initializeDefaultPackages = async () => {
+      try {
+        // 默认安装React包
+        const reactPackage = await packageManager.installPackage('react', '18');
+        const reactDomPackage = await packageManager.installPackage('react-dom', '18');
+
+        setInstalledPackages(packageManager.getInstalledPackages());
+        console.log('默认包安装完成:', [reactPackage, reactDomPackage]);
+      } catch (error) {
+        console.warn('默认包安装失败:', error);
+      }
+    };
+
+    initializeDefaultPackages();
+  }, [packageManager]);
+
   // 查找入口文件
   const findEntryFile = useCallback(() => {
     const files = getAllFiles();
@@ -73,8 +91,8 @@ function AppContent() {
       return;
     }
 
-    await compileFiles(files, entryFile.id);
-  }, [getAllFiles, findEntryFile, compileFiles, saveAllTabs, clearError]);
+    await compileFiles(files, entryFile.id, installedPackages);
+  }, [getAllFiles, findEntryFile, compileFiles, saveAllTabs, clearError, installedPackages]);
 
   // 文件操作处理
   const handleFileCreate = useCallback(

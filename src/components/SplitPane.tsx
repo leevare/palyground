@@ -17,7 +17,6 @@ const SplitPane: React.FC<SplitPaneProps> = ({ split, minSize, maxSize, defaultS
   const resizerRef = useRef<HTMLDivElement>(null);
 
   const isVertical = split === 'vertical';
-  // const isHorizontal = split === 'horizontal';
 
   const convertSizeToPixels = useCallback((size: number | string, total: number): number => {
     if (typeof size === 'string' && size.endsWith('%')) {
@@ -28,12 +27,16 @@ const SplitPane: React.FC<SplitPaneProps> = ({ split, minSize, maxSize, defaultS
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
+    e.stopPropagation();
     setIsDragging(true);
   }, []);
 
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
       if (!isDragging || !splitPaneRef.current) return;
+
+      e.preventDefault();
+      e.stopPropagation();
 
       const splitPane = splitPaneRef.current;
       const rect = splitPane.getBoundingClientRect();
@@ -42,12 +45,12 @@ const SplitPane: React.FC<SplitPaneProps> = ({ split, minSize, maxSize, defaultS
 
       if (isVertical) {
         newSize = e.clientX - rect.left;
-        const maxWidth = rect.width - (maxSize || rect.width);
-        newSize = Math.max(minSize, Math.min(newSize, maxWidth));
+        const maxSizeValue = maxSize || rect.width - 100; // 留100px给另一个面板
+        newSize = Math.max(minSize, Math.min(newSize, maxSizeValue));
       } else {
         newSize = e.clientY - rect.top;
-        const maxHeight = rect.height - (maxSize || rect.height);
-        newSize = Math.max(minSize, Math.min(newSize, maxHeight));
+        const maxSizeValue = maxSize || rect.height - 100; // 留100px给另一个面板
+        newSize = Math.max(minSize, Math.min(newSize, maxSizeValue));
       }
 
       setSize(newSize);
@@ -61,23 +64,19 @@ const SplitPane: React.FC<SplitPaneProps> = ({ split, minSize, maxSize, defaultS
 
   useEffect(() => {
     if (isDragging) {
-      document.addEventListener('mousemove', handleMouseMove);
+      const handleMouseMovePassive = (e: MouseEvent) => handleMouseMove(e);
+      document.addEventListener('mousemove', handleMouseMovePassive, { passive: false });
       document.addEventListener('mouseup', handleMouseUp);
       document.body.style.cursor = isVertical ? 'col-resize' : 'row-resize';
       document.body.style.userSelect = 'none';
-    } else {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    }
 
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-    };
+      return () => {
+        document.removeEventListener('mousemove', handleMouseMovePassive);
+        document.removeEventListener('mouseup', handleMouseUp);
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+      };
+    }
   }, [isDragging, handleMouseMove, handleMouseUp, isVertical]);
 
   const getRealSize = (): number => {
@@ -92,7 +91,7 @@ const SplitPane: React.FC<SplitPaneProps> = ({ split, minSize, maxSize, defaultS
   return (
     <div ref={splitPaneRef} className={`flex ${isVertical ? 'flex-row' : 'flex-col'} h-full w-full ${className}`}>
       <div
-        className="flex-shrink-0"
+        className="flex-shrink-0 overflow-hidden"
         style={{
           [isVertical ? 'width' : 'height']: `${realSize}px`,
         }}
@@ -102,16 +101,16 @@ const SplitPane: React.FC<SplitPaneProps> = ({ split, minSize, maxSize, defaultS
 
       <div
         ref={resizerRef}
-        className={`flex-shrink-0 bg-gray-700 hover:bg-gray-600 cursor-${
-          isVertical ? 'col' : 'row'
-        }-resize transition-colors duration-150 ${isDragging ? 'bg-blue-500' : ''}`}
+        className={`Resizer ${isVertical ? 'vertical' : 'horizontal'} flex-shrink-0 select-none ${isDragging ? 'opacity-100' : ''}`}
         style={{
           [isVertical ? 'width' : 'height']: '4px',
+          zIndex: 10,
+          position: 'relative',
         }}
         onMouseDown={handleMouseDown}
       />
 
-      <div className="flex-1 min-w-0 min-h-0">{children[1]}</div>
+      <div className="flex-1 min-w-0 min-h-0 overflow-hidden">{children[1]}</div>
     </div>
   );
 };

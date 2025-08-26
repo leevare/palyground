@@ -1,5 +1,139 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PackageInfo } from '../types/index.js';
+
+// 版本选择器组件
+interface VersionSelectorProps {
+  packageName: string;
+  currentVersion?: string;
+  onVersionSelect: (version: string) => void;
+}
+
+const VersionSelector: React.FC<VersionSelectorProps> = ({ packageName, currentVersion, onVersionSelect }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [allVersions, setAllVersions] = useState<string[]>([]);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const VERSIONS_PER_PAGE = 10;
+
+  const fetchVersions = useCallback(async () => {
+    if (loading || allVersions.length > 0) return;
+
+    setLoading(true);
+    try {
+      const response = await fetch(`https://registry.npmjs.org/${packageName}`);
+      const data = await response.json();
+      const versionList = Object.keys(data.versions).reverse(); // 最新版本在前
+      setAllVersions(versionList);
+    } catch (error) {
+      console.error(`Failed to fetch versions for ${packageName}:`, error);
+    } finally {
+      setLoading(false);
+    }
+  }, [packageName, loading, allVersions.length]);
+
+  useEffect(() => {
+    if (isOpen && allVersions.length === 0) {
+      fetchVersions();
+    }
+  }, [isOpen, fetchVersions, allVersions.length]);
+
+  useEffect(() => {
+    // 点击外部关闭下拉框
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isOpen]);
+
+  const filteredVersions = searchTerm ? allVersions.filter((version) => version.includes(searchTerm)) : allVersions;
+
+  const displayedVersions = filteredVersions.slice(0, page * VERSIONS_PER_PAGE);
+  const hasMore = displayedVersions.length < filteredVersions.length;
+
+  const handleLoadMore = () => {
+    setPage((prev) => prev + 1);
+  };
+
+  const handleVersionSelect = (version: string) => {
+    onVersionSelect(version);
+    setIsOpen(false);
+  };
+
+  const selectedVersion = currentVersion || '选择版本';
+
+  return (
+    <div className="relative" ref={dropdownRef}>
+      <button
+        className="bg-gray-600 border border-gray-500 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-blue-500 flex-1 min-w-0 w-full text-left flex items-center justify-between"
+        onClick={() => setIsOpen(!isOpen)}
+      >
+        <span className="truncate">v{selectedVersion}</span>
+        <span className={`ml-1 transition-transform ${isOpen ? 'rotate-180' : 'rotate-0'}`}>▼</span>
+      </button>
+
+      {isOpen && (
+        <div className="absolute top-full left-0 right-0 z-50 bg-gray-700 border border-gray-500 rounded mt-1 shadow-lg max-h-64 overflow-hidden">
+          <div className="p-2 border-b border-gray-600">
+            <input
+              type="text"
+              placeholder="搜索版本..."
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setPage(1);
+              }}
+              className="w-full bg-gray-600 border border-gray-500 rounded px-2 py-1 text-xs text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <div className="overflow-y-auto max-h-48">
+            {loading && displayedVersions.length === 0 ? (
+              <div className="p-2 text-xs text-gray-400 text-center">加载中...</div>
+            ) : displayedVersions.length === 0 ? (
+              <div className="p-2 text-xs text-gray-400 text-center">未找到版本</div>
+            ) : (
+              <>
+                {displayedVersions.map((version) => (
+                  <button
+                    key={version}
+                    className={`w-full text-left px-2 py-1 text-xs hover:bg-gray-600 ${
+                      version === currentVersion ? 'bg-blue-600 text-white' : 'text-gray-300'
+                    }`}
+                    onClick={() => handleVersionSelect(version)}
+                  >
+                    v{version}
+                    {version === currentVersion && ' (current)'}
+                  </button>
+                ))}
+
+                {hasMore && (
+                  <button
+                    className="w-full text-left px-2 py-1 text-xs text-blue-400 hover:bg-gray-600"
+                    onClick={handleLoadMore}
+                  >
+                    加载更多...
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface PackageManagerUIProps {
   onPackageInstall: (packageInfo: PackageInfo) => void;
@@ -13,6 +147,7 @@ interface SearchResult {
   description: string;
   version: string;
   keywords: string[];
+  originalName?: string; // 用于版本搜索时保存原始包名
 }
 
 // 防抖Hook
@@ -38,13 +173,15 @@ const PackageManagerUI: React.FC<PackageManagerUIProps> = ({
   installedPackages,
   packageManager,
 }) => {
+  const [activeTab, setActiveTab] = useState<'installed' | 'search'>('installed');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isInstalling, setIsInstalling] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'search' | 'installed'>('installed');
+  const [selectedPackageVersions, setSelectedPackageVersions] = useState<Record<string, string>>({});
 
-  const debouncedSearchQuery = useDebounce(searchQuery, 500);
+  // 使用防抖搜索
+  const debouncedSearchQuery = useDebounce(searchQuery, 300);
 
   // 执行搜索
   const performSearch = useCallback(
@@ -55,8 +192,56 @@ const PackageManagerUI: React.FC<PackageManagerUIProps> = ({
 
       setIsSearching(true);
       try {
-        const results = await packageManager.searchPackages(query);
-        setSearchResults(results);
+        // 解析查询字符串，检查是否包含版本信息
+        const [packageName, versionQuery] = query.includes('@') ? query.split('@') : [query, ''];
+
+        // 先搜索包
+        const results = await packageManager.searchPackages(packageName);
+
+        // 如果有版本查询，需要为匹配的包获取版本信息并过滤
+        if (versionQuery && results.length > 0) {
+          const filteredResults = [];
+
+          for (const pkg of results) {
+            try {
+              const response = await fetch(`https://registry.npmjs.org/${pkg.name}`);
+              const data = await response.json();
+              const allVersions = Object.keys(data.versions).reverse(); // 最新版本在前
+
+              // 根据版本查询过滤版本
+              let matchingVersions: string[] = [];
+
+              if (versionQuery.includes('.')) {
+                // 具体版本号搜索，如 react@17.0.2
+                matchingVersions = allVersions.filter((v) => v.includes(versionQuery));
+              } else {
+                // 主版本号搜索，如 react@17
+                matchingVersions = allVersions.filter((v) => v.startsWith(`${versionQuery}.`));
+              }
+
+              // 为每个匹配的版本创建一个结果项
+              if (matchingVersions.length > 0) {
+                for (const version of matchingVersions.slice(0, 5)) {
+                  // 限制每个包最多显示5个版本
+                  filteredResults.push({
+                    ...pkg,
+                    version,
+                    name: `${pkg.name}@${version}`, // 显示完整的包名@版本
+                    originalName: pkg.name, // 保存原始包名用于安装
+                  });
+                }
+              }
+            } catch (error) {
+              console.error(`Failed to fetch versions for ${pkg.name}:`, error);
+              // 如果获取版本失败，仍然显示原始包
+              filteredResults.push(pkg);
+            }
+          }
+
+          setSearchResults(filteredResults);
+        } else {
+          setSearchResults(results);
+        }
       } catch (error) {
         console.error('Search failed:', error);
         setSearchResults([]);
@@ -101,12 +286,13 @@ const PackageManagerUI: React.FC<PackageManagerUIProps> = ({
       return;
     }
 
-    if (confirm(`Are you sure you want to uninstall ${name}?`)) {
+    if (confirm(`确定要卸载 ${name} 吗？`)) {
       packageManager.uninstallPackage(name);
       onPackageUninstall(name);
     }
   };
 
+  // 获取包的图标
   const getPackageIcon = (name: string): string => {
     if (name.includes('react')) {
       return '⚛️';
@@ -142,48 +328,70 @@ const PackageManagerUI: React.FC<PackageManagerUIProps> = ({
 
   return (
     <div className="package-manager h-full bg-gray-800 text-gray-300 flex flex-col">
-      {/* Header with Tabs */}
-      <div className="p-3 border-b border-gray-700">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium">Package Manager</span>
-        </div>
-
+      {/* 精简的标签页 */}
+      <div className="p-2 border-b border-gray-700">
         <div className="flex rounded border border-gray-600 overflow-hidden">
           <button
-            className={`flex-1 px-3 py-1 text-xs ${
+            className={`flex-1 px-2 py-1 text-xs ${
               activeTab === 'installed' ? 'bg-blue-600 text-white' : 'bg-gray-700 hover:bg-gray-600'
             }`}
             onClick={() => setActiveTab('installed')}
           >
-            Installed ({installedPackages.length})
+            已安装 ({installedPackages.length})
           </button>
           <button
-            className={`flex-1 px-3 py-1 text-xs ${
+            className={`flex-1 px-2 py-1 text-xs ${
               activeTab === 'search' ? 'bg-blue-600 text-white' : 'bg-gray-700 hover:bg-gray-600'
             }`}
             onClick={() => setActiveTab('search')}
           >
-            Search
+            搜索
           </button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 overflow-y-auto">
+        {activeTab === 'installed' && (
+          <div className="p-2">
+            {installedPackages.length === 0 ? (
+              <div className="text-center text-gray-500 text-sm py-4">暂无已安装的包</div>
+            ) : (
+              installedPackages.map((pkg) => (
+                <div key={pkg.name} className="flex items-center justify-between p-2 hover:bg-gray-700 rounded">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="text-lg">{getPackageIcon(pkg.name)}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium truncate">{pkg.name}</div>
+                      <div className="text-xs text-gray-400 truncate">v{pkg.version}</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => handleUninstall(pkg.name)}
+                    className="px-2 py-1 bg-red-600 hover:bg-red-700 text-xs rounded flex-shrink-0"
+                    title="卸载"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
         {activeTab === 'search' && (
           <div className="h-full flex flex-col">
-            {/* Search Input */}
-            <div className="p-3 border-b border-gray-700">
+            <div className="p-2 border-b border-gray-700">
               <div className="relative">
                 <input
                   type="text"
-                  placeholder="Search npm packages..."
+                  placeholder="搜索 npm 包... (支持版本搜索，如: react@17)"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm placeholder-gray-400 focus:outline-none focus:border-blue-500"
+                  className="w-full bg-gray-700 border border-gray-600 rounded px-2 py-1 text-sm placeholder-gray-400 focus:outline-none focus:border-blue-500"
                 />
                 {isSearching && (
-                  <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-                    <div className="animate-spin w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full"></div>
+                  <div className="absolute right-2 top-1/2 transform -translate-y-1/2">
+                    <div className="animate-spin w-3 h-3 border-2 border-blue-500 border-t-transparent rounded-full"></div>
                   </div>
                 )}
               </div>
@@ -191,8 +399,20 @@ const PackageManagerUI: React.FC<PackageManagerUIProps> = ({
 
             <div className="flex-1 overflow-auto">
               {!searchQuery && (
-                <div className="p-3">
-                  <div className="text-xs font-medium text-gray-400 mb-2">Popular Packages</div>
+                <div className="p-2">
+                  <div className="text-xs font-medium text-gray-400 mb-2">搜索示例</div>
+                  <div className="text-xs text-gray-500 mb-3 space-y-1">
+                    <div>
+                      • <code className="bg-gray-700 px-1 rounded">react</code> - 搜索react包
+                    </div>
+                    <div>
+                      • <code className="bg-gray-700 px-1 rounded">react@17</code> - 搜索react的17.x版本
+                    </div>
+                    <div>
+                      • <code className="bg-gray-700 px-1 rounded">react@17.0.2</code> - 搜索包含17.0.2的版本
+                    </div>
+                  </div>
+                  <div className="text-xs font-medium text-gray-400 mb-2">热门包</div>
                   {popularPackages.map((pkg) => (
                     <div key={pkg.name} className="flex items-center justify-between p-2 hover:bg-gray-700 rounded">
                       <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -215,70 +435,72 @@ const PackageManagerUI: React.FC<PackageManagerUIProps> = ({
               )}
 
               {searchResults.length > 0 && (
-                <div className="p-3">
-                  <div className="text-xs font-medium text-gray-400 mb-2">Search Results ({searchResults.length})</div>
-                  {searchResults.map((pkg) => (
-                    <div key={pkg.name} className="flex items-center justify-between p-2 hover:bg-gray-700 rounded">
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <span className="text-lg">{getPackageIcon(pkg.name)}</span>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-medium truncate">{pkg.name}</div>
-                          <div className="text-xs text-gray-400 truncate">{pkg.description}</div>
-                          <div className="text-xs text-gray-500">v{pkg.version}</div>
+                <div className="p-2">
+                  <div className="text-xs font-medium text-gray-400 mb-2">搜索结果 ({searchResults.length})</div>
+                  {searchResults.map((pkg, index) => (
+                    <div
+                      key={`${pkg.originalName || pkg.name}-${pkg.version}-${index}`}
+                      className="p-2 hover:bg-gray-700 rounded mb-2"
+                    >
+                      <div className="flex items-start gap-2">
+                        <span className="text-lg mt-1">{getPackageIcon(pkg.originalName || pkg.name)}</span>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium truncate">
+                            {pkg.originalName ? (
+                              <>
+                                <span>{pkg.originalName}</span>
+                                <span className="text-blue-400 ml-1">@{pkg.version}</span>
+                              </>
+                            ) : (
+                              pkg.name
+                            )}
+                          </div>
+                          <div className="text-xs text-gray-400 truncate mb-2">{pkg.description}</div>
+
+                          <div className="flex items-center gap-2">
+                            <VersionSelector
+                              packageName={pkg.originalName || pkg.name}
+                              currentVersion={
+                                pkg.originalName ? pkg.version : selectedPackageVersions[pkg.name] || pkg.version
+                              }
+                              onVersionSelect={(version) =>
+                                setSelectedPackageVersions((prev) => ({
+                                  ...prev,
+                                  [pkg.originalName || pkg.name]: version,
+                                }))
+                              }
+                            />
+
+                            <button
+                              onClick={() =>
+                                handleInstall(
+                                  pkg.originalName || pkg.name,
+                                  selectedPackageVersions[pkg.originalName || pkg.name] || pkg.version,
+                                )
+                              }
+                              disabled={
+                                isInstalling ===
+                                `${pkg.originalName || pkg.name}@${selectedPackageVersions[pkg.originalName || pkg.name] || pkg.version}`
+                              }
+                              className="px-2 py-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-xs rounded flex-shrink-0"
+                            >
+                              {isInstalling ===
+                              `${pkg.originalName || pkg.name}@${selectedPackageVersions[pkg.originalName || pkg.name] || pkg.version}`
+                                ? '...'
+                                : '+'}
+                            </button>
+                          </div>
                         </div>
                       </div>
-                      <button
-                        onClick={() => handleInstall(pkg.name, pkg.version)}
-                        disabled={isInstalling === `${pkg.name}@${pkg.version}`}
-                        className="px-2 py-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-xs rounded flex-shrink-0"
-                      >
-                        {isInstalling === `${pkg.name}@${pkg.version}` ? '...' : '+'}
-                      </button>
                     </div>
                   ))}
                 </div>
               )}
 
               {searchQuery && searchResults.length === 0 && !isSearching && (
-                <div className="p-3 text-center text-gray-400 text-sm">No packages found for "{searchQuery}"</div>
+                <div className="text-center text-gray-500 text-sm py-4">未找到包</div>
               )}
             </div>
-          </div>
-        )}
-
-        {activeTab === 'installed' && (
-          <div className="h-full overflow-auto">
-            {installedPackages.length === 0 ? (
-              <div className="p-3 text-center text-gray-400 text-sm">
-                <div className="mb-2">📦</div>
-                <div>No packages installed yet</div>
-                <div className="text-xs mt-1">Switch to Search tab to install packages</div>
-              </div>
-            ) : (
-              <div className="p-3">
-                {installedPackages.map((pkg) => (
-                  <div
-                    key={`${pkg.name}@${pkg.version}`}
-                    className="flex items-center justify-between p-2 hover:bg-gray-700 rounded"
-                  >
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <span className="text-lg">{getPackageIcon(pkg.name)}</span>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium truncate">{pkg.name}</div>
-                        <div className="text-xs text-gray-400">v{pkg.version}</div>
-                        {pkg.size && <div className="text-xs text-gray-500">{(pkg.size / 1024).toFixed(1)}KB</div>}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => handleUninstall(pkg.name)}
-                      className="px-2 py-1 bg-red-600 hover:bg-red-700 text-xs rounded flex-shrink-0"
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         )}
       </div>

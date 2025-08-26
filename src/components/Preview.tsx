@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTheme } from '../contexts/ThemeContext';
 
 interface PreviewProps {
   code: string;
@@ -17,8 +18,16 @@ interface CompilerData {
 const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsoleLog }) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const { theme } = useTheme();
 
-  const generateErrorHTML = useCallback((errorMessage: string): string => {
+  const generateErrorHTML = useCallback((errorMessage: string, currentTheme: 'light' | 'dark'): string => {
+    const isDark = currentTheme === 'dark';
+    const bgColor = isDark ? '#1a1a1a' : '#ffffff';
+    const textColor = isDark ? '#e5e7eb' : '#374151';
+    const errorBg = isDark ? '#372626' : '#ffe0e0';
+    const errorColor = isDark ? '#f87171' : '#dc2626';
+    const errorBorder = isDark ? '#ef4444' : '#dc2626';
+
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -30,13 +39,15 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
             margin: 0;
             padding: 16px;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background-color: ${bgColor};
+            color: ${textColor};
         }
         .error {
-            color: #ff6b6b;
-            background: #ffe0e0;
+            color: ${errorColor};
+            background: ${errorBg};
             padding: 16px;
             border-radius: 4px;
-            border-left: 4px solid #ff6b6b;
+            border-left: 4px solid ${errorBorder};
         }
     </style>
 </head>
@@ -50,12 +61,12 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
   }, []);
 
   const generateHTML = useCallback(
-    (compiledData: string, _deps: Record<string, string>): string => {
+    (compiledData: string, _deps: Record<string, string>, initialTheme: 'light' | 'dark' = 'light'): string => {
       let data: CompilerData;
       try {
         data = JSON.parse(compiledData);
       } catch {
-        return generateErrorHTML('无效的编译数据');
+        return generateErrorHTML('无效的编译数据', initialTheme);
       }
 
       const { entryCode, modules, cssStyles } = data;
@@ -66,7 +77,7 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>React Playground Preview</title>
-    <style>
+    <style id="theme-styles">
         body {
             margin: 0;
             padding: 16px;
@@ -74,6 +85,9 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
                 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale;
+            background-color: #ffffff;
+            color: #1f2937;
+            transition: background-color 0.3s ease, color 0.3s ease;
         }
         
         #root {
@@ -82,28 +96,33 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
         }
         
         .error {
-            color: #ff6b6b;
+            color: #dc2626;
             background: #ffe0e0;
             padding: 16px;
             border-radius: 4px;
             margin: 16px 0;
             font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
             white-space: pre-wrap;
-            border-left: 4px solid #ff6b6b;
+            border-left: 4px solid #dc2626;
+            transition: all 0.3s ease;
         }
 
         .error h3 {
             margin: 0 0 8px 0;
-            color: #d63031;
+            color: #dc2626;
+            transition: color 0.3s ease;
         }
 
         code {
             background: #f8f9fa;
+            color: #1f2937;
             padding: 2px 4px;
             border-radius: 3px;
             font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            transition: all 0.3s ease;
         }
         
+        /* 源代码的样式 */
         ${cssStyles}
     </style>
 </head>
@@ -111,6 +130,53 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
     <div id="root"></div>
     
     <script>
+        // 主题切换功能
+        function updateTheme(theme) {
+            const isDark = theme === 'dark';
+            const styles = {
+                bgColor: isDark ? '#1a1a1a' : '#ffffff',
+                textColor: isDark ? '#e5e7eb' : '#1f2937',
+                errorBg: isDark ? '#372626' : '#ffe0e0',
+                errorColor: isDark ? '#f87171' : '#dc2626',
+                errorBorder: isDark ? '#ef4444' : '#dc2626',
+                codeBg: isDark ? '#374151' : '#f8f9fa'
+            };
+            
+            // 更新body样式
+            document.body.style.backgroundColor = styles.bgColor;
+            document.body.style.color = styles.textColor;
+            
+            // 更新错误样式
+            const errorElements = document.querySelectorAll('.error');
+            errorElements.forEach(el => {
+                el.style.backgroundColor = styles.errorBg;
+                el.style.color = styles.errorColor;
+                el.style.borderLeftColor = styles.errorBorder;
+            });
+            
+            const errorHeaders = document.querySelectorAll('.error h3');
+            errorHeaders.forEach(el => {
+                el.style.color = styles.errorColor;
+            });
+            
+            // 更新code样式
+            const codeElements = document.querySelectorAll('code');
+            codeElements.forEach(el => {
+                el.style.backgroundColor = styles.codeBg;
+                el.style.color = styles.textColor;
+            });
+        }
+        
+        // 监听主题切换消息
+        window.addEventListener('message', function(event) {
+            if (event.data.type === 'theme-change') {
+                updateTheme(event.data.theme);
+            }
+        });
+        
+        // 初始化为浅色主题（默认）
+        updateTheme('${initialTheme}');
+        
         // 错误处理
         window.onerror = function(msg, url, line, col, error) {
             const errorMsg = {
@@ -170,6 +236,9 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
     </script>
     
     <script type="module">
+        // 依赖映射
+        const _deps = ${JSON.stringify(_deps)};
+        
         // 创建模块代码映射
         const moduleCode = {
             ${Object.entries(modules)
@@ -194,9 +263,12 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
                 }
             });
             
-            // 保持外部依赖不变
-            processedCode = processedCode.replace(/from\\s+['\\"]react['\\"]/, "from 'https://esm.sh/react@18'");
-            processedCode = processedCode.replace(/from\\s+['\\"]react-dom\\/client['\\"]/, "from 'https://esm.sh/react-dom@18/client'");
+            // 替换外部依赖为CDN链接，使用dependencies参数
+            Object.keys(_deps).forEach(depName => {
+                // 使用简单的字符串替换，避免正则表达式转义问题
+                processedCode = processedCode.replaceAll("from '" + depName + "'", "from '" + _deps[depName] + "'");
+                processedCode = processedCode.replaceAll('from "' + depName + '"', "from '" + _deps[depName] + "'");
+            });
             
             const blob = new Blob([processedCode], { type: 'application/javascript' });
             moduleUrls[moduleName] = URL.createObjectURL(blob);
@@ -211,9 +283,12 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
             entryCodeProcessed = entryCodeProcessed.replace(regex, "from '" + moduleUrls[moduleName] + "'");
         });
         
-        // 替换外部依赖
-        entryCodeProcessed = entryCodeProcessed.replace(/from\\s+['\\"]react['\\"]/, "from 'https://esm.sh/react@18'");
-        entryCodeProcessed = entryCodeProcessed.replace(/from\\s+['\\"]react-dom\\/client['\\"]/, "from 'https://esm.sh/react-dom@18/client'");
+        // 替换入口代码中的外部依赖
+        Object.keys(_deps).forEach(depName => {
+            // 使用简单的字符串替换，避免正则表达式转义问题
+            entryCodeProcessed = entryCodeProcessed.replaceAll("from '" + depName + "'", "from '" + _deps[depName] + "'");
+            entryCodeProcessed = entryCodeProcessed.replaceAll('from "' + depName + '"', "from '" + _deps[depName] + "'");
+        });
         
         // 创建并执行入口模块
         try {
@@ -268,7 +343,8 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
 
     setIsLoading(true);
 
-    const html = generateHTML(code, dependencies);
+    // 始终使用浅色主题初始化，然后通过postMessage更新
+    const html = generateHTML(code, dependencies, 'light');
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
 
@@ -279,13 +355,35 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
       URL.revokeObjectURL(url);
       setIsLoading(false);
     }, 1000);
-  }, [code, dependencies, generateHTML]);
+  }, [code, dependencies, generateHTML]); // 移除theme依赖
 
   useEffect(() => {
     if (code && iframeRef.current) {
       renderPreview();
     }
   }, [code, renderPreview]);
+
+  // 监听主题变化，通过postMessage更新iframe样式
+  useEffect(() => {
+    if (iframeRef.current?.contentWindow) {
+      // 延迟发送消息，确保 iframe 已经加载完成
+      const timer = setTimeout(() => {
+        try {
+          iframeRef.current?.contentWindow?.postMessage(
+            {
+              type: 'theme-change',
+              theme: theme,
+            },
+            '*',
+          );
+        } catch (error) {
+          console.warn('Failed to send theme message:', error);
+        }
+      }, 100); // 等待 iframe 加载完成
+
+      return () => clearTimeout(timer);
+    }
+  }, [theme]);
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -300,13 +398,23 @@ const Preview: React.FC<PreviewProps> = ({ code, dependencies, onError, onConsol
           break;
         case 'ready':
           console.log('Preview loaded successfully');
+          // 当iframe加载完成时，发送当前主题状态
+          setTimeout(() => {
+            iframeRef.current?.contentWindow?.postMessage(
+              {
+                type: 'theme-change',
+                theme: theme,
+              },
+              '*',
+            );
+          }, 50);
           break;
       }
     };
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [onError, onConsoleLog]);
+  }, [onError, onConsoleLog, theme]);
 
   return (
     <div className="preview-container h-full w-full relative">

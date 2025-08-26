@@ -4,7 +4,7 @@ import CodeEditor from './CodeEditor';
 import TabBar from './TabBar';
 
 const EditorPanel: React.FC = () => {
-  const { tabs, activeTab, handleTabSwitch, handleTabClose, handleContentChange } = useTabManager();
+  const { tabs, activeTab, handleTabSwitch, handleTabClose, handleContentChange, handleNewFile } = useTabManager();
 
   return (
     <div className="flex flex-col h-full">
@@ -18,6 +18,7 @@ const EditorPanel: React.FC = () => {
         activeTabId={activeTab?.id || ''}
         onTabSelect={handleTabSwitch}
         onTabClose={handleTabClose}
+        onNewFile={handleNewFile}
       />
 
       {/* 编辑器 */}
